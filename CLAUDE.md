@@ -170,20 +170,42 @@ Unknown SSNs hit a fallback that returns 404 UNKNOWN_SSN.
 - `bank_app`: rw on app/tdm; it can't read source or golden.
 - `agent_ro`: SELECT on app/golden/tdm, never source.
 
+## Agent
+
+`env-agent` (`.claude/agents/env-agent.md`) follows `docs/RUNBOOK.md` and writes
+`reports/run-<id>.md`.
+- **In a session:** use it as a subagent. Approval prompts come to the human.
+- **Headless:** `claude --agent env-agent -p "Run docs/RUNBOOK.md steps 0 to 8"`. The
+  folder must be trusted in the CLI; otherwise every allow rule is ignored and nothing
+  runs (observed). In a trusted headless run, APPROVAL steps should be refused because
+  there's no human to answer. That follows from the docs but hasn't been observed here yet.
+
+Check what happened with `python scripts/audit-tail.py 40 [--agent env-agent]` and
+`python .claude/hooks/test_guard.py` (29 guard cases).
+
 ## Guardrails and hooks (`.claude/`)
 
-- `hooks/guard.py` (PreToolUse, Bash): matches destructive commands (rule 5) and exits
-  with code 2, so the command never runs. Every decision is logged.
-- `hooks/audit.py` (PostToolUse, Bash/Write/Edit): appends completed calls to
-  `logs/audit.log` (JSON lines).
-- Known gaps, from the review: other shell tools (PowerShell) aren't matched; failed
-  commands get no PostToolUse entry; flag variations like `rm -r -f` aren't caught.
-  Rule 5 applies regardless.
-- Planned for Phase 5 (DESIGN.md §10):
-  - allow/ask/deny permission rules (ask before `docker compose down` and
-    `/tdaas/reset`),
-  - the `env-agent` definition,
-  - `docs/RUNBOOK.md`.
+- **`settings.json` permissions.** Deny volume deletion and `rm -rf`. Ask before reset,
+  `build-golden.sh`, the full `run-all.sh`, destructive tests and
+  `docker compose down/stop/rm`. The runbook's routine commands are on the allow list,
+  so write runbook commands to match the allow rules exactly.
+  `blockWritesOutsideWorkingDirectories` is on.
+- **`hooks/guard.py`** (PreToolUse on Bash, PowerShell, Write, Edit, NotebookEdit).
+  - Blocks any spelling of `down -v`, `rm -r -f`, PowerShell recursive delete, SQL
+    DROP/TRUNCATE in psql commands, writes outside the project, and env-agent writes
+    outside `reports/`.
+  - Fails closed (`"onFailure": "block"`).
+  - It also matches the text of *your own* commands, so a test that only mentions
+    `rm -rf` gets blocked. Put such cases in `test_guard.py`.
+- **`hooks/audit.py`** (PostToolUse, PostToolUseFailure, PermissionRequest) writes
+  `logs/audit.log`. Each call leaves:
+  - an attempt line (from guard),
+  - an `approval-requested` line, if a prompt was shown,
+  - an `ok` or `FAILED` outcome line.
+
+  A request with no outcome means a human denied it.
+- Known gaps (REVIEW.md D-06): the matching is text-based, so variables and `eval`
+  aren't seen. The DB roles and the approval rules are the backstop.
 
 ## Conventions
 

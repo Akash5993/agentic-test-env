@@ -1,16 +1,76 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(docker compose up *)",
+      "Bash(docker compose ps *)",
+      "Bash(docker compose logs *)",
+      "Bash(bash scripts/health.sh *)",
+      "Bash(bash scripts/prepare-run.sh *)",
+      "Bash(bash scripts/run-all.sh --non-destructive *)",
+      "Bash(bash scripts/export-scenarios.sh *)",
+      "Bash(python scripts/gen-stubs.py *)",
+      "Bash(python scripts/verify-stubs.py *)",
+      "Bash(bash scripts/sql-ro.sh *)",
+      "Bash(python scripts/audit-tail.py *)",
+      "Bash(mvn -B -pl env-tests test -Dgroups=smoke *)",
+      "Bash(mvn -B -pl env-tests test -Dgroups=sqlcheck *)",
+      "Bash(curl * http://localhost:8080/tdaas/clone)",
+      "Bash(curl * http://localhost:8080/tdaas/reserve)",
+      "Bash(curl * http://localhost:8080/tdaas/release)",
+      "Bash(curl -s http://localhost:8080/*)",
+      "Bash(curl -s http://localhost:8081/*)"
+    ],
+    "ask": [
+      "Bash(docker compose down *)",
+      "Bash(docker compose stop *)",
+      "Bash(docker compose rm *)",
+      "PowerShell(docker compose down *)",
+      "Bash(curl *tdaas/reset*)",
+      "Bash(bash scripts/build-golden.sh *)",
+      "Bash(bash scripts/run-all.sh)",
+      "Bash(mvn *destructive*)"
+    ],
+    "deny": [
+      "Bash(docker compose down -v *)",
+      "Bash(docker compose down --volumes *)",
+      "Bash(docker volume rm *)",
+      "Bash(docker volume prune *)",
+      "Bash(docker system prune *)",
+      "Bash(rm -rf *)",
+      "PowerShell(docker compose down -v *)",
+      "PowerShell(docker volume rm *)",
+      "PowerShell(Remove-Item * -Recurse *)"
+    ],
+    "blockWritesOutsideWorkingDirectories": true
+  },
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell|Write|Edit|NotebookEdit",
         "hooks": [
-          { "type": "command", "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py\"" }
+          { "type": "command", "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py\"", "onFailure": "block" }
         ]
       }
     ],
     "PostToolUse": [
       {
-        "matcher": "Bash|Write|Edit",
+        "matcher": "Bash|PowerShell|Write|Edit|NotebookEdit",
+        "hooks": [
+          { "type": "command", "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/audit.py\"" }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash|PowerShell|Write|Edit|NotebookEdit",
+        "hooks": [
+          { "type": "command", "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/audit.py\"" }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "Bash|PowerShell|Write|Edit|NotebookEdit",
         "hooks": [
           { "type": "command", "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/audit.py\"" }
         ]

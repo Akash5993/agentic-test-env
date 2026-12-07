@@ -422,6 +422,7 @@ docs in Phase 5, and show proof rather than assume it.
 
 | 3 Test data orchestration | 14:36 | 14:47 | ~11 min |
 | 4 Tests (incl. 3 mutation checks) | 14:49 | 15:10 | ~21 min (full `run-all.sh`: 48 s) |
+| 5 Agent layer | 15:19 | 15:34 | ~15 min (agent runbook run: 65 s) |
 
 Phase 3 changes from the design:
 - **Clone SSNs are built in Java** (`TdaasService.nextCloneSsn`) from

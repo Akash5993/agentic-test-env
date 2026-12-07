@@ -70,7 +70,7 @@ bash scripts/export-scenarios.sh && python scripts/gen-stubs.py && python script
 python scripts/verify-stubs.py --url http://localhost:8089           # same check against the RIT stub
 
 bash scripts/build-golden.sh             # rebuild golden from source (approval-gated; then reset)
-docker compose exec -T postgres psql -U tdm_owner -d bank -f - < db/checks/no_unmasked_values.sql  # must be 0 rows
+docker compose exec -T postgres psql -U tdm_owner -d bank -f - < db/checks/c5_no_unmasked_values.sql  # must be 0 rows
 ```
 
 Ports: bank-api 8080, WireMock **8081**, Postgres **5433** (5432 is taken on the dev
@@ -78,17 +78,31 @@ machine). 8089 is reserved for the user's IBM RIT stub. Switch bank-api to RIT b
 setting `CREDIT_CHECK_BASE_URL=http://host.docker.internal:8089`, then
 `docker compose up -d --force-recreate bank-api`.
 
-**Tests are planned (Phase 4), not built yet.** The design is in DESIGN.md §9:
-- An `env-tests` Maven module (JUnit 5, REST Assured, JDBC) tests the running environment as a black box.
-- Tests are tagged `smoke` (S1–S5), `sqlcheck` (C1–C5, one `db/checks/*.sql` per
-  check, each must return 0 rows) and `datalayer` (D1–D7).
-- `datalayer` resets shared data, so it is approval-gated.
-- Planned commands:
-  - `bash scripts/run-all.sh`: everything
-  - `mvn -pl env-tests verify -Dgroups=smoke,sqlcheck`: non-destructive
-  - `mvn -pl env-tests verify -Dtest=<ClassName>`: a single test class
+**Tests** live in `env-tests` (JUnit 5, REST Assured, AssertJ, JDBC). They're black-box
+tests against the running environment, so the stack must be up.
 
-  Update this section once the commands actually exist.
+```bash
+bash scripts/run-all.sh                      # everything, incl. destructive (resets shared data): ~50 s
+bash scripts/run-all.sh --non-destructive    # skips reset tests
+bash scripts/prepare-run.sh [runId]          # needed before smoke tests: clone+reserve+stubs -> target/run-data.json
+mvn -pl env-tests test -Dgroups="smoke | sqlcheck | datalayer"   # by tag (JUnit 5 tag expression)
+mvn -pl env-tests test -Dtest=LoanSmokeTest                      # one class
+mvn -pl env-tests test -Dtest='LoanSmokeTest#s4*'                # one method
+```
+
+- **Tags:**
+  - `smoke`: S1–S5.
+  - `sqlcheck`: C1–C5, each a file in `db/checks/` returning violating rows. The first
+    line `-- run-as: tdm_owner` picks the owner role; the default is `agent_ro`.
+  - `datalayer`: D1, D2, D4, D5, D7. Adds data, never removes it.
+  - `destructive`: D3, D6. Resets shared data, so it's approval-gated.
+  - `rit`: S2–S4. For the RIT stub; set `RIT_PAUSE_MS` for its 1 TPS limit.
+- **Run destructive tests last:** a reset removes the run's clones, so D7 and the smoke
+  tests would then fail.
+- **The test JVM runs in UTC** (surefire `argLine`). Postgres 16 rejects the Windows
+  JVM's default `Asia/Calcutta`.
+- **Every "0 rows = pass" check needs a negative control.** Mutation results are in
+  REVIEW.md.
 
 ## Architecture
 
@@ -128,8 +142,10 @@ is rule 5's job for the user.
 - **clone** copies a template customer under a new 990–999 SSN. It pre-allocates IDs
   with `nextval` into temporary ID-map tables and rewrites every foreign key through
   those maps.
-- **reserve/release** uses `FOR UPDATE SKIP LOCKED`, with the PK on
-  `tdm.reservations.customer_id` as the final guarantee.
+- **reserve/release**: reservers take turns on a reserve-only advisory lock
+  (`RESERVE_LOCK`), with the PK on `tdm.reservations.customer_id` as the final
+  guarantee. Don't switch back to `SKIP LOCKED`: under READ COMMITTED it returned 0
+  customers under contention (REVIEW.md mistake 5).
 
 **Stub data flow:** `tdm.credit_scenarios` → `stubs/credit-scenarios.csv`
 (ssn, decision, delayMs). From that CSV:

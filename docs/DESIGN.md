@@ -157,7 +157,7 @@ The build copies `source` → `golden` with masking applied. It then derives
 `golden.credit_scenarios` from the masked credit profiles (APPROVE → APPROVED / 0 ms,
 DECLINE → DECLINED / 0 ms, TIMEOUT → APPROVED / 5000 ms).
 
-Masking verification (`db/checks/no_unmasked_values.sql`, run as `tdm_owner`): zero rows
+Masking verification (`db/checks/c5_no_unmasked_values.sql`, run as `tdm_owner`): zero rows
 where any `golden`/`app` SSN, first+last name, or address equals a value in `source`, and
 zero SSNs outside `9\d\d-\d\d-\d\d\d\d`.
 
@@ -211,10 +211,11 @@ Response: `{ ssn, customerId, accountIds: {old: new}, loanIds: {old: new}, trans
 
 ### 5.3 `POST /tdaas/reserve` `{ runId, count }` or `{ runId, customerIds: [...] }`, and `POST /tdaas/release` `{ runId }`
 
-- Reserve by count: `SELECT customer_id FROM app.customers c WHERE NOT EXISTS (reservation)
-  ORDER BY customer_id LIMIT :n FOR UPDATE SKIP LOCKED`, then insert the reservations.
-  Concurrent callers skip each other's locked rows, and the PK on
+- Reserve by count: reservers take turns on a reserve-only advisory lock. Each one
+  then inserts the first `:n` customers without a reservation. The PK on
   `reservations.customer_id` is the final guarantee against double booking.
+  *(Originally `FOR UPDATE SKIP LOCKED`. That returned 0 customers under contention,
+  found by test D5; see REVIEW.md mistake 5.)*
 - Reserve by IDs (used for fresh clones): a PK conflict → 409.
 - Reservations expire after `expires_at` (default 30 min), so a crashed run can't hold
   customers forever.
@@ -303,11 +304,14 @@ destructive (see §10).
 | C5 | sqlcheck | no unmasked values in app/golden, all SSNs 9xx | 0 rows |
 | D1 | datalayer | clone keeps referential integrity; cloned loans/accounts point to NEW customer; no row references template IDs | asserts |
 | D2 | datalayer | 20 clones → 20 unique SSNs, all in 990–999 | asserts |
-| D3 | datalayer | reset after dirtying data → counts equal golden counts exactly, and content checksum matches golden | asserts |
-| D4 | datalayer | masking deterministic: `mask_ssn(x)` twice is equal; golden rebuild gives identical checksum | asserts |
-| D5 | datalayer | 2 parallel runs × 10 threads reserving → disjoint sets, no errors except clean 409s | asserts |
-| D6 | datalayer | concurrent resets → exactly one 200, others 409 *(optional, if time allows)* | asserts |
-| D7 | datalayer | CSV scenarios = live WireMock responses | asserts |
+| D3 | **destructive** | reset after dirtying data → counts equal golden counts exactly, and no row differs from golden | asserts |
+| D4 | datalayer | masking deterministic: `mask_ssn(x)` twice is equal; recomputing every field from source equals stored golden; another key gives another result | asserts |
+| D5 | datalayer | 2 parallel runs × 10 threads reserving at the same instant → all 201, disjoint sets | asserts |
+| D6 | **destructive** | reset refused (409) while another TDaaS operation holds the lock, 200 after release. *(Was "exactly one 200 of N concurrent resets", which is wrong; see REVIEW.md mistake 6)* | asserts |
+| D7 | datalayer | every CSV row = `tdm.credit_scenarios` = live stub answer (incl. delay) | asserts |
+
+Phase 4 as built: the tags are `smoke`, `sqlcheck`, `datalayer` (non-destructive) and
+`destructive` (D3, D6). See REVIEW.md D-04.
 
 Planned mutation checks (Phase 4): (a) LOAN_CREDIT amount = amount × 1.1 → S2, C2, C1
 should fail; (b) clone copies `loans.customer_id` from the template → D1, C3 should fail;
@@ -417,6 +421,7 @@ docs in Phase 5, and show proof rather than assume it.
 | 2 Environment as code | 17:53 | 18:04 | ~11 min (first image build 1 m 41 s; fresh start from empty volume 19.5 s) |
 
 | 3 Test data orchestration | 14:36 | 14:47 | ~11 min |
+| 4 Tests (incl. 3 mutation checks) | 14:49 | 15:10 | ~21 min (full `run-all.sh`: 48 s) |
 
 Phase 3 changes from the design:
 - **Clone SSNs are built in Java** (`TdaasService.nextCloneSsn`) from

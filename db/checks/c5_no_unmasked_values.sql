@@ -1,3 +1,4 @@
+-- run-as: tdm_owner
 -- C5: no unmasked values in app or golden. MUST RETURN 0 ROWS.
 -- Run as tdm_owner (the only role that can read source).
 -- Exact by construction: masking word lists share no entries with the source lists,

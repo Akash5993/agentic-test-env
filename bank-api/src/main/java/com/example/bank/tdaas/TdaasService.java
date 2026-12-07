@@ -25,6 +25,14 @@ public class TdaasService {
      */
     static final long TDAAS_LOCK = 4_242_001L;
 
+    /**
+     * Reservations take turns (exclusive among reservers only; each takes milliseconds).
+     * Without this, a reserver whose statement started before another reserver committed
+     * still sees those customers as free, collides on the primary key and gets nothing
+     * (found by test D5; see REVIEW.md).
+     */
+    static final long RESERVE_LOCK = 4_242_002L;
+
     private final JdbcTemplate jdbc;
 
     public TdaasService(JdbcTemplate jdbc) {
@@ -139,7 +147,7 @@ public class TdaasService {
 
     /**
      * Reserve customers for a test run, so parallel runs never use the same customer.
-     * By count: FOR UPDATE SKIP LOCKED makes concurrent callers skip each other's rows;
+     * Reservers take turns (RESERVE_LOCK), so each one sees every committed reservation;
      * the primary key on tdm.reservations.customer_id is the final guarantee.
      */
     @Transactional
@@ -149,6 +157,7 @@ public class TdaasService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "Give either count or customerIds, not both");
         }
         lockShared();
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(?)", RESERVE_LOCK);    // wait for our turn
         jdbc.update("DELETE FROM tdm.reservations WHERE expires_at < now()");   // expired runs free their customers
 
         List<Long> reserved;
@@ -171,8 +180,7 @@ public class TdaasService {
                         SELECT c.customer_id FROM app.customers c
                         WHERE NOT EXISTS (SELECT 1 FROM tdm.reservations r WHERE r.customer_id = c.customer_id)
                         ORDER BY c.customer_id
-                        LIMIT ?
-                        FOR UPDATE SKIP LOCKED)
+                        LIMIT ?)
                     INSERT INTO tdm.reservations (customer_id, run_id)
                     SELECT customer_id, ? FROM picked
                     ON CONFLICT (customer_id) DO NOTHING

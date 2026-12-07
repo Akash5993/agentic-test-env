@@ -1,7 +1,24 @@
 # REVIEW
 
 Decisions and their reasons, mutation checks, and AI mistakes caught in review.
-This file is filled in as the project progresses.
+The project was built by an AI assistant (Claude Code), with a human reviewing and
+approving each phase.
+
+**Summary**
+- 6 decisions recorded, each with its trade-off.
+- 3 mutation checks, all caught by the expected tests. The checks with no mutation got
+  negative controls instead.
+- 9 AI mistakes caught before they shipped:
+  - 1 caught by the human reviewer (the design's fresh-start ordering)
+  - 1 caught by the agent itself, which checked my claim against the data
+  - the rest caught by tests, negative controls, or checking evidence before claiming it
+- **The most important one:** a real concurrency bug in test-data reservation (mistake
+  5). Phase 3's manual check passed by luck of timing. A repeatable test that released 20
+  threads at the same instant exposed it on its first run.
+
+**Not done by decision:** the IBM RIT stub was never run. The owner chose WireMock only
+for this version. The RIT handoff (OpenAPI spec, CSV, `rit` test tag,
+`verify-stubs.py --url`) is in the repo but has never been executed against RIT.
 
 ## Decisions
 

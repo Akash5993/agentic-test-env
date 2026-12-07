@@ -423,7 +423,7 @@ docs in Phase 5, and show proof rather than assume it.
 | 3 Test data orchestration | 14:36 | 14:47 | ~11 min |
 | 4 Tests (incl. 3 mutation checks) | 14:49 | 15:10 | ~21 min (full `run-all.sh`: 48 s) |
 | 5 Agent layer | 15:19 | 15:34 | ~15 min (agent runbook run: 65 s) |
-| 6 README, CI, publish (RIT run dropped by owner) | 15:39 | (in progress) | |
+| 6 README, CI, publish (RIT run dropped by owner) | 15:39 | 15:44 | ~5 min (first CI run green: 17/17 tests, 1 m 50 s) |
 
 Phase 6 change: the owner decided on **WireMock only**. The RIT run (§11) was not done. The
 handoff (OpenAPI spec, CSV, `rit` tag) stays in the repo, unexecuted against RIT.

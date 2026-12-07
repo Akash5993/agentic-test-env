@@ -5,3 +5,6 @@ reports/run-*.md
 .idea/
 *.iml
 .claude/settings.local.json
+# generated on every run from the database (includes that run's clones)
+stubs/credit-scenarios.csv
+stubs/wiremock/mappings/generated/

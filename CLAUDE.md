@@ -58,6 +58,19 @@ docker compose down                      # stop (keeps the data volume)
 docker compose exec -T -e PGPASSWORD=agent_ro_local postgres psql -h 127.0.0.1 -U agent_ro -d bank -c "..."
 
 curl -X POST localhost:8081/__admin/mappings/reset   # make WireMock reload mappings from stubs/wiremock
+
+# Test data (TDaaS, local only). reset is approval-gated: it overwrites shared data
+curl -X POST localhost:8080/tdaas/reset
+curl -H 'Content-Type: application/json' -d '{"templateCustomerId":6}' localhost:8080/tdaas/clone
+curl -H 'Content-Type: application/json' -d '{"runId":"r1","count":3}' localhost:8080/tdaas/reserve   # or "customerIds":[...]
+curl -H 'Content-Type: application/json' -d '{"runId":"r1"}' localhost:8080/tdaas/release
+
+# Stubs: DB -> CSV -> WireMock mappings -> verify every row against the live stub
+bash scripts/export-scenarios.sh && python scripts/gen-stubs.py && python scripts/verify-stubs.py
+python scripts/verify-stubs.py --url http://localhost:8089           # same check against the RIT stub
+
+bash scripts/build-golden.sh             # rebuild golden from source (approval-gated; then reset)
+docker compose exec -T postgres psql -U tdm_owner -d bank -f - < db/checks/no_unmasked_values.sql  # must be 0 rows
 ```
 
 Ports: bank-api 8080, WireMock **8081**, Postgres **5433** (5432 is taken on the dev
@@ -111,7 +124,7 @@ deletes children first and inserts parents first). It is used by first init
 `db/init/*` runs only on an empty volume. Changing it needs the volume recreated, which
 is rule 5's job for the user.
 
-**TDaaS (Phase 3, design in DESIGN.md §5):**
+**TDaaS (`bank-api/.../tdaas/`, only when `TDAAS_ENABLED=true`; design in DESIGN.md §5):**
 - **clone** copies a template customer under a new 990–999 SSN. It pre-allocates IDs
   with `nextval` into temporary ID-map tables and rewrites every foreign key through
   those maps.

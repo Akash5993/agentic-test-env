@@ -416,6 +416,20 @@ docs in Phase 5, and show proof rather than assume it.
 | 1 Design (incl. review update) | 17:40 | 17:53 | ~13 min |
 | 2 Environment as code | 17:53 | 18:04 | ~11 min (first image build 1 m 41 s; fresh start from empty volume 19.5 s) |
 
+| 3 Test data orchestration | 14:36 | 14:47 | ~11 min |
+
+Phase 3 changes from the design:
+- **Clone SSNs are built in Java** (`TdaasService.nextCloneSsn`) from
+  `tdm.clone_ssn_seq`, not by a SQL function. That avoids an init change, which would
+  need the volume recreated.
+- **409 RESET_IN_PROGRESS also covers "a clone or reservation is running"**, because
+  they share one advisory lock.
+- **Reserve by count is all-or-nothing.** If fewer customers are free than requested,
+  for example in a rare race with another run, it rolls back with 409
+  NOT_ENOUGH_FREE_CUSTOMERS so the caller can retry.
+- **The CSV and generated mappings are git-ignored.** They're regenerated on every run.
+- **The OpenAPI spec is 3.0.3,** the safer choice for importing into RIT 11.
+
 Note: the masking SQL (`db/sql/build_golden.sql`) moved into Phase 2. Decision 1 means
 first init must build golden and load app. Phase 3 adds the TDaaS endpoints and the
 evidence for masking.

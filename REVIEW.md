@@ -53,3 +53,14 @@ _(Phase 4)_
    the whole cause chain (`CreditCheckClient.isTimeout`). Re-tested: 504 in 2.1 s,
    loans/transactions/balance unchanged. Smoke test S4 asserts the 504 code, so a
    regression would be caught.
+3. **Evidence query that couldn't fail (caught in Phase 3).** The first app-vs-golden
+   content diff was written as `A EXCEPT B UNION ALL B EXCEPT A`. SQL evaluates that
+   left to right, so the query could not detect differences: it reported 0 customer
+   differences while an extra cloned customer existed. Fixed with parentheses, then
+   proven both ways: dirty data showed 1/4/1/11 differences, and after reset 0/0/0/0.
+   *Lesson: every "0 rows = pass" check needs a negative control.* The masking check
+   now has one: a planted source value is caught.
+4. **Test-harness race (caught in Phase 3).** The first concurrent-reservation script
+   had 20 parallel curls appending to one file. Their output lines interleaved, so the
+   analysis crashed. The app was fine; the database showed 50 + 50 distinct
+   reservations. Fixed by giving each request its own output file.

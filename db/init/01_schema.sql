@@ -93,5 +93,5 @@ CREATE TABLE tdm.reservations (
 );
 CREATE INDEX ON tdm.reservations (run_id);
 
--- Clone SSNs are numbered from this sequence (area 990-999, see tdm.clone_ssn()).
+-- Clone SSNs are numbered from this sequence (area 990-999, see TdaasService.nextCloneSsn).
 CREATE SEQUENCE tdm.clone_ssn_seq;

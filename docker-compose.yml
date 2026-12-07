@@ -1,0 +1,73 @@
+# Local test environment: bank-api + postgres + wiremock (credit-check stub).
+# Passwords and the masking key below are FAKE local-only demo values.
+# Override any of them in a .env file (see .env.example).
+name: agentic-test-env
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: bank
+      POSTGRES_USER: tdm_owner
+      POSTGRES_PASSWORD: ${TDM_OWNER_PASSWORD:-tdm_owner_local}
+      BANK_APP_PASSWORD: ${BANK_APP_PASSWORD:-bank_app_local}
+      AGENT_RO_PASSWORD: ${AGENT_RO_PASSWORD:-agent_ro_local}
+      MASK_KEY: ${MASK_KEY:-demo-mask-key-not-a-secret}
+    ports:
+      - "5433:5432"          # 5432 is already used on the dev machine
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - ./db/sql:/db/sql:ro
+    healthcheck:
+      # Real check: over TCP (the init-time temp server has no TCP listener, so this
+      # can't pass mid-init), and golden + app must both contain data.
+      test: ["CMD-SHELL", "[ \"$$(PGPASSWORD=$$POSTGRES_PASSWORD psql -h 127.0.0.1 -U tdm_owner -d bank -tAc 'select (select count(*) from golden.customers) > 0 and (select count(*) from app.accounts) > 0')\" = t ]"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  wiremock:
+    image: wiremock/wiremock:3.13.2
+    command: ["--port", "8080", "--disable-banner"]
+    ports:
+      - "8081:8080"          # 8089 is left free for the IBM RIT stub
+    volumes:
+      - ./stubs/wiremock:/home/wiremock
+    healthcheck:
+      # Real check: a stub mapping must answer, not just the JVM.
+      test: ["CMD-SHELL", "curl -fs http://localhost:8080/health-probe | grep -q '\"status\":\"UP\"'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  bank-api:
+    build: ./bank-api
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/bank
+      DB_USER: bank_app
+      DB_PASSWORD: ${BANK_APP_PASSWORD:-bank_app_local}
+      # Switch to the RIT stub with CREDIT_CHECK_BASE_URL=http://host.docker.internal:8089
+      CREDIT_CHECK_BASE_URL: ${CREDIT_CHECK_BASE_URL:-http://wiremock:8080}
+      CREDIT_CHECK_TIMEOUT_MS: ${CREDIT_CHECK_TIMEOUT_MS:-2000}
+      TDAAS_ENABLED: "true"  # local environment only
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # needed on Linux; Docker Desktop has it already
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      wiremock:
+        condition: service_healthy
+    healthcheck:
+      # Real check: actuator health includes the DB indicator (a live query).
+      test: ["CMD-SHELL", "curl -fs http://localhost:8080/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+volumes:
+  pgdata:

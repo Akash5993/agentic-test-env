@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: bank-api
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/bank}
+    username: ${DB_USER:bank_app}
+    password: ${DB_PASSWORD:bank_app_local}
+
+# External credit-check service: WireMock or IBM RIT stub, chosen by env var only.
+credit-check:
+  base-url: ${CREDIT_CHECK_BASE_URL:http://localhost:8081}
+  timeout-ms: ${CREDIT_CHECK_TIMEOUT_MS:2000}
+
+# TDaaS endpoints exist only where this is true (local docker-compose).
+tdaas:
+  enabled: ${TDAAS_ENABLED:false}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: always   # shows the "db" component, so the check is visibly real

@@ -1,0 +1,9 @@
+{
+  "priority": 10,
+  "request": { "method": "POST", "urlPath": "/credit-checks" },
+  "response": {
+    "status": 404,
+    "headers": { "Content-Type": "application/json" },
+    "jsonBody": { "error": "UNKNOWN_SSN", "message": "No credit-check scenario for this SSN. Regenerate stubs from the database." }
+  }
+}
